@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+
+{% block title %}Market Overview{% endblock %}
+
+{% block content %}
+<h1>Market Overview</h1>
+
+<div class="row mb-4">
+    {% for index in indices %}
+    <div class="col-md-4 mb-3">
+        <div class="card market-index-card">
+            <div class="card-body">
+                <h5 class="card-title index-name">{{ index.name }}</h5>
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="index-price" id="index-price-{{ index.id }}">{{ index.latest_price|default:"N/A" }}</div>
+                    <div>
+                        <span class="index-change {% if index.price_change > 0 %}positive{% elif index.price_change < 0 %}negative{% else %}neutral{% endif %}" id="index-change-{{ index.id }}">
+                            {{ index.price_change|default:"0.00" }}
+                        </span>
+                        <span class="index-change-percent {% if index.price_change_percent > 0 %}positive{% elif index.price_change_percent < 0 %}negative{% else %}neutral{% endif %}" id="index-change-percent-{{ index.id }}">
+                            ({{ index.price_change_percent|default:"0.00" }}%)
+                        </span>
+                    </div>
+                </div>
+                <div class="text-muted small mt-2">{{ index.exchange.name }}</div>
+                <a href="{% url 'index_detail' symbol=index.symbol %}" class="btn btn-sm btn-outline-primary mt-3">View Details</a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3>Top Gainers</h3>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Company Name</th>
+                        <th>Price</th>
+                        <th>Change</th>
+                        <th>% Change</th>
+                    </tr>
+                </thead>
+                <tbody id="top-gainers-table">
+                    <!-- Will be populated via JavaScript -->
+                    <tr>
+                        <td colspan="5" class="text-center">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-4">
+    <div class="card-header">
+        <h3>Top Losers</h3>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Company Name</th>
+                        <th>Price</th>
+                        <th>Change</th>
+                        <th>% Change</th>
+                    </tr>
+                </thead>
+                <tbody id="top-losers-table">
+                    <!-- Will be populated via JavaScript -->
+                    <tr>
+                        <td colspan="5" class="text-center">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // WebSocket connection for real-time updates
+        const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+        const socket = new WebSocket(
+            wsScheme + '://' + window.location.host +
+            '/ws/market/'
+        );
+        
+        socket.onmessage = function(e) {
+            const data = JSON.parse(e.data);
+            if (data.type === 'index_update') {
+                updateIndexData(data);
+            }
+        };
+        
+        socket.onclose = function(e) {
+            console.error('WebSocket closed unexpectedly');
+            document.getElementById('connection-status').style.display = 'block';
+        };
+        
+        socket.onopen = function(e) {
+            document.getElementById('connection-status').style.display = 'none';
+        };
+        
+        // Fetch top gainers and losers
+        fetchTopMovers();
+    });
+    
+    function updateIndexData(data) {
+        const indexId = data.index_id;
+        
+        // Update price
+        const priceElement = document.getElementById(`index-price-${indexId}`);
+        if (priceElement) {
+            updateElementWithAnimation(priceElement, data.price.toFixed(2));
+        }
+        
+        // Update change
+        const changeElement = document.getElementById(`index-change-${indexId}`);
+        if (changeElement) {
+            updateElementWithAnimation(changeElement, data.change.toFixed(2));
+            updateChangeColor(changeElement, data.change);
+        }
+        
+        // Update change percent
+        const changePercentElement = document.getElementById(`index-change-percent-${indexId}`);
+        if (changePercentElement) {
+            updateElementWithAnimation(changePercentElement, `(${data.change_percent.toFixed(2)}%)`);
+            updateChangeColor(changePercentElement, data.change_percent);
+        }
+    }
+    
+    function fetchTopMovers() {
+        // Fetch top gainers
+        fetch('/api/stocks/top-gainers/')
+            .then(response => response.json())
+            .then(data => {
+                populateMoversTable('top-gainers-table', data);
+            })
+            .catch(error => {
+                console.error('Error fetching top gainers:', error);
+                document.getElementById('top-gainers-table').innerHTML = 
+                    '<tr><td colspan="5" class="text-center text-danger">Failed to load data</td></tr>';
+            });
+        
+        // Fetch top losers
+        fetch('/api/stocks/top-losers/')
+            .then(response => response.json())
+            .then(data => {
+                populateMoversTable('top-losers-table', data);
+            })
+            .catch(error => {
+                console.error('Error fetching top losers:', error);
+                document.getElementById('top-losers-table').innerHTML = 
+                    '<tr><td colspan="5" class="text-center text-danger">Failed to load data</td></tr>';
+            });
+    }
+    
+    function populateMoversTable(tableId, stocks) {
+        const tableBody = document.getElementById(tableId);
+        if (!tableBody || !stocks || !stocks.length) {
+            tableBody.innerHTML = '<tr><td colspan="5" class="text-center">No data available</td></tr>';
+            return;
+        }
+        
+        let html = '';
+        stocks.forEach(stock => {
+            html += `
+                <tr>
+                    <td><a href="/stocks/${stock.exchange.code}/${stock.symbol}/">${stock.symbol}</a></td>
+                    <td>${stock.company_name}</td>
+                    <td>${stock.latest_price ? stock.latest_price.close.toFixed(2) : 'N/A'}</td>
+                    <td class="${stock.latest_price && stock.latest_price.change > 0 ? 'positive' : stock.latest_price && stock.latest_price.change < 0 ? 'negative' : 'neutral'}">
+                        ${stock.latest_price ? stock.latest_price.change.toFixed(2) : 'N/A'}
+                    </td>
+                    <td class="${stock.latest_price && stock.latest_price.change_percent > 0 ? 'positive' : stock.latest_price && stock.latest_price.change_percent < 0 ? 'negative' : 'neutral'}">
+                        ${stock.latest_price ? stock.latest_price.change_percent.toFixed(2) : 'N/A'}%
+                    </td>
+                </tr>
+            `;
+        });
+        
+        tableBody.innerHTML = html;
+    }
+</script>
+{% endblock %}

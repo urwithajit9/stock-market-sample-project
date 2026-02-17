@@ -1,0 +1,37 @@
+# --- Python & Django Core ---
+__pycache__/
+*.py[cod]
+*$py.class
+db.sqlite3
+db.sqlite3-journal
+.env
+.venv
+env/
+venv/
+ENV/
+
+# --- Media & Static Assets ---
+/static/
+/media/
+/staticfiles/
+.DS_Store
+
+# --- Celery & Redis ---
+# Ignore celery beat schedule files
+celerybeat-schedule
+celerybeat-schedule.db
+celerybeat.pid
+
+# --- Local Configurations & IDEs ---
+.vscode/
+.idea/
+*.swp
+*.bak
+
+# --- Logs ---
+*.log
+logs/
+
+# --- System & Dependencies ---
+node_modules/
+.python-version

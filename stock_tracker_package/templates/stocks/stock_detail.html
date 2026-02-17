@@ -1,0 +1,433 @@
+{% extends "base.html" %}
+
+{% block title %}{{ stock.company_name }} ({{ stock.symbol }}){% endblock %}
+
+{% block extra_css %}
+<style>
+    .stock-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 1.5rem;
+    }
+    .stock-price-container {
+        text-align: right;
+    }
+    .current-price {
+        font-size: 2.5rem;
+        font-weight: bold;
+    }
+    .price-change {
+        font-size: 1.2rem;
+        margin-left: 0.5rem;
+    }
+    .positive {
+        color: #28a745;
+    }
+    .negative {
+        color: #dc3545;
+    }
+    .neutral {
+        color: #6c757d;
+    }
+    .highlight-up {
+        animation: highlight-green 1.5s;
+    }
+    .highlight-down {
+        animation: highlight-red 1.5s;
+    }
+    @keyframes highlight-green {
+        0% { background-color: rgba(40, 167, 69, 0.3); }
+        100% { background-color: transparent; }
+    }
+    @keyframes highlight-red {
+        0% { background-color: rgba(220, 53, 69, 0.3); }
+        100% { background-color: transparent; }
+    }
+    .stock-details {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 1rem;
+        margin-bottom: 2rem;
+    }
+    .detail-item {
+        padding: 0.75rem;
+        border: 1px solid #dee2e6;
+        border-radius: 0.25rem;
+    }
+    .detail-label {
+        font-size: 0.875rem;
+        color: #6c757d;
+        margin-bottom: 0.25rem;
+    }
+    .detail-value {
+        font-size: 1.1rem;
+        font-weight: 500;
+    }
+    .chart-container {
+        height: 400px;
+        margin-bottom: 2rem;
+    }
+    .tab-content {
+        padding: 1.5rem 0;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="stock-header">
+    <div>
+        <h1>{{ stock.company_name }}</h1>
+        <h3>{{ stock.exchange.code }}:{{ stock.symbol }}</h3>
+        {% if stock.sector %}
+        <p class="text-muted">{{ stock.sector.name }}</p>
+        {% endif %}
+    </div>
+    <div class="stock-price-container">
+        <div id="current-price" class="current-price">{{ latest_price.close }}</div>
+        <div>
+            <span id="price-change" class="price-change {% if latest_price.change > 0 %}positive{% elif latest_price.change < 0 %}negative{% else %}neutral{% endif %}">
+                {{ latest_price.change }}
+            </span>
+            <span id="price-change-percent" class="price-change {% if latest_price.change_percent > 0 %}positive{% elif latest_price.change_percent < 0 %}negative{% else %}neutral{% endif %}">
+                ({{ latest_price.change_percent }}%)
+            </span>
+        </div>
+        <div class="text-muted small">Last updated: <span id="last-updated">{{ latest_price.timestamp|date:"M d, Y H:i:s" }}</span></div>
+        
+        {% if user.is_authenticated %}
+        <div class="mt-2">
+            {% if in_watchlist %}
+            <button id="watchlist-btn" class="btn btn-sm btn-success" disabled>In Watchlist</button>
+            {% else %}
+            <button id="watchlist-btn" class="btn btn-sm btn-outline-primary" data-stock-id="{{ stock.id }}">Add to Watchlist</button>
+            {% endif %}
+            <button id="alert-btn" class="btn btn-sm btn-outline-warning">Set Alert</button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="stock-details">
+    <div class="detail-item">
+        <div class="detail-label">Open</div>
+        <div id="open-price" class="detail-value">{{ latest_price.open }}</div>
+    </div>
+    <div class="detail-item">
+        <div class="detail-label">High</div>
+        <div id="high-price" class="detail-value">{{ latest_price.high }}</div>
+    </div>
+    <div class="detail-item">
+        <div class="detail-label">Low</div>
+        <div id="low-price" class="detail-value">{{ latest_price.low }}</div>
+    </div>
+    <div class="detail-item">
+        <div class="detail-label">Volume</div>
+        <div id="volume" class="detail-value">{{ latest_price.volume|default:"N/A" }}</div>
+    </div>
+    {% if stock.market_cap %}
+    <div class="detail-item">
+        <div class="detail-label">Market Cap</div>
+        <div class="detail-value">{{ stock.market_cap }}</div>
+    </div>
+    {% endif %}
+    {% if stock.pe_ratio %}
+    <div class="detail-item">
+        <div class="detail-label">P/E Ratio</div>
+        <div class="detail-value">{{ stock.pe_ratio }}</div>
+    </div>
+    {% endif %}
+    {% if stock.eps %}
+    <div class="detail-item">
+        <div class="detail-label">EPS</div>
+        <div class="detail-value">{{ stock.eps }}</div>
+    </div>
+    {% endif %}
+    {% if stock.dividend_yield %}
+    <div class="detail-item">
+        <div class="detail-label">Dividend Yield</div>
+        <div class="detail-value">{{ stock.dividend_yield }}%</div>
+    </div>
+    {% endif %}
+</div>
+
+<ul class="nav nav-tabs" id="stockTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="chart-tab" data-bs-toggle="tab" data-bs-target="#chart" type="button" role="tab" aria-controls="chart" aria-selected="true">Chart</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="news-tab" data-bs-toggle="tab" data-bs-target="#news" type="button" role="tab" aria-controls="news" aria-selected="false">News</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="about-tab" data-bs-toggle="tab" data-bs-target="#about" type="button" role="tab" aria-controls="about" aria-selected="false">About</button>
+    </li>
+</ul>
+
+<div class="tab-content" id="stockTabsContent">
+    <div class="tab-pane fade show active" id="chart" role="tabpanel" aria-labelledby="chart-tab">
+        <div class="chart-container">
+            <canvas id="stockChart"></canvas>
+        </div>
+    </div>
+    
+    <div class="tab-pane fade" id="news" role="tabpanel" aria-labelledby="news-tab">
+        {% if news %}
+        <div class="list-group">
+            {% for article in news %}
+            <a href="{{ article.url }}" target="_blank" class="list-group-item list-group-item-action">
+                <div class="d-flex w-100 justify-content-between">
+                    <h5 class="mb-1">{{ article.title }}</h5>
+                    <small>{{ article.published_at|date:"M d, Y" }}</small>
+                </div>
+                <p class="mb-1">{{ article.content|truncatewords:30 }}</p>
+                <small>Source: {{ article.source }}</small>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-info">No recent news available for this stock.</div>
+        {% endif %}
+    </div>
+    
+    <div class="tab-pane fade" id="about" role="tabpanel" aria-labelledby="about-tab">
+        <div class="card">
+            <div class="card-body">
+                {% if stock.description %}
+                <h5 class="card-title">Company Description</h5>
+                <p class="card-text">{{ stock.description }}</p>
+                {% endif %}
+                
+                <h5 class="card-title mt-4">Company Details</h5>
+                <table class="table">
+                    <tbody>
+                        <tr>
+                            <th>Symbol</th>
+                            <td>{{ stock.symbol }}</td>
+                        </tr>
+                        <tr>
+                            <th>Exchange</th>
+                            <td>{{ stock.exchange.name }} ({{ stock.exchange.code }})</td>
+                        </tr>
+                        {% if stock.isin %}
+                        <tr>
+                            <th>ISIN</th>
+                            <td>{{ stock.isin }}</td>
+                        </tr>
+                        {% endif %}
+                        {% if stock.listing_date %}
+                        <tr>
+                            <th>Listing Date</th>
+                            <td>{{ stock.listing_date }}</td>
+                        </tr>
+                        {% endif %}
+                        {% if stock.face_value %}
+                        <tr>
+                            <th>Face Value</th>
+                            <td>{{ stock.face_value }}</td>
+                        </tr>
+                        {% endif %}
+                        {% if stock.website %}
+                        <tr>
+                            <th>Website</th>
+                            <td><a href="{{ stock.website }}" target="_blank">{{ stock.website }}</a></td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Chart initialization
+    document.addEventListener('DOMContentLoaded', function() {
+        const ctx = document.getElementById('stockChart').getContext('2d');
+        const labels = {{ chart_labels_json|safe }};
+        const data = {{ chart_data_json|safe }};
+        
+        const stockChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '{{ stock.symbol }} Price',
+                    data: data,
+                    borderColor: 'rgb(75, 192, 192)',
+                    tension: 0.1,
+                    fill: false
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        ticks: {
+                            maxTicksLimit: 10
+                        }
+                    },
+                    y: {
+                        beginAtZero: false
+                    }
+                }
+            }
+        });
+        
+        // WebSocket connection for real-time updates
+        const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+        const socket = new WebSocket(
+            wsScheme + '://' + window.location.host +
+            '/ws/stocks/{{ stock.symbol }}/{{ stock.exchange.code }}/'
+        );
+        
+        socket.onmessage = function(e) {
+            const data = JSON.parse(e.data);
+            if (data.type === 'stock_update' && data.symbol === '{{ stock.symbol }}') {
+                updateStockData(data);
+                
+                // Add new data point to chart
+                const date = new Date(data.timestamp);
+                stockChart.data.labels.push(date.toISOString().split('T')[0]);
+                stockChart.data.datasets[0].data.push(data.price);
+                
+                // Remove oldest data point if we have too many
+                if (stockChart.data.labels.length > 365) {
+                    stockChart.data.labels.shift();
+                    stockChart.data.datasets[0].data.shift();
+                }
+                
+                stockChart.update();
+            }
+        };
+        
+        socket.onclose = function(e) {
+            console.error('WebSocket closed unexpectedly');
+            document.getElementById('connection-status').style.display = 'block';
+        };
+        
+        socket.onopen = function(e) {
+            document.getElementById('connection-status').style.display = 'none';
+        };
+        
+        // Add to watchlist functionality
+        const watchlistBtn = document.getElementById('watchlist-btn');
+        if (watchlistBtn && !watchlistBtn.disabled) {
+            watchlistBtn.addEventListener('click', function() {
+                const stockId = this.dataset.stockId;
+                
+                fetch('/watchlist/add/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: `stock_id=${stockId}`
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        this.textContent = 'In Watchlist';
+                        this.classList.remove('btn-outline-primary');
+                        this.classList.add('btn-success');
+                        this.disabled = true;
+                    } else {
+                        alert(data.error || 'Failed to add to watchlist');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('An error occurred. Please try again.');
+                });
+            });
+        }
+    });
+    
+    function updateStockData(data) {
+        // Update price
+        const priceElement = document.getElementById('current-price');
+        updateElementWithAnimation(priceElement, data.price.toFixed(2));
+        
+        // Update change
+        const changeElement = document.getElementById('price-change');
+        updateElementWithAnimation(changeElement, data.change.toFixed(2));
+        updateChangeColor(changeElement, data.change);
+        
+        // Update change percent
+        const changePercentElement = document.getElementById('price-change-percent');
+        updateElementWithAnimation(changePercentElement, `(${data.change_percent.toFixed(2)}%)`);
+        updateChangeColor(changePercentElement, data.change_percent);
+        
+        // Update other details
+        document.getElementById('open-price').textContent = data.open.toFixed(2);
+        document.getElementById('high-price').textContent = data.high.toFixed(2);
+        document.getElementById('low-price').textContent = data.low.toFixed(2);
+        document.getElementById('volume').textContent = data.volume.toLocaleString();
+        
+        // Update last updated timestamp
+        const date = new Date(data.timestamp);
+        document.getElementById('last-updated').textContent = date.toLocaleString();
+    }
+    
+    function updateElementWithAnimation(element, newValue) {
+        // Store old value for comparison
+        const oldValue = parseFloat(element.textContent.replace(/[^0-9.-]+/g, ''));
+        const newValueNum = parseFloat(newValue.replace(/[^0-9.-]+/g, ''));
+        
+        // Only animate if values are different
+        if (!isNaN(oldValue) && !isNaN(newValueNum) && oldValue !== newValueNum) {
+            // Add animation class based on value change
+            element.classList.remove('highlight-up', 'highlight-down');
+            
+            if (newValueNum > oldValue) {
+                element.classList.add('highlight-up');
+            } else if (newValueNum < oldValue) {
+                element.classList.add('highlight-down');
+            }
+            
+            // Set new value
+            element.textContent = newValue;
+            
+            // Remove animation class after animation completes
+            setTimeout(() => {
+                element.classList.remove('highlight-up', 'highlight-down');
+            }, 1500); // Match this to CSS animation duration
+        } else {
+            // Just update the value without animation if they're the same
+            element.textContent = newValue;
+        }
+    }
+    
+    function updateChangeColor(element, changeValue) {
+        // Remove existing classes
+        element.classList.remove('positive', 'negative', 'neutral');
+        
+        // Add appropriate class based on value
+        if (changeValue > 0) {
+            element.classList.add('positive');
+        } else if (changeValue < 0) {
+            element.classList.add('negative');
+        } else {
+            element.classList.add('neutral');
+        }
+    }
+    
+    // Helper function to get CSRF token
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,160 @@
+/* Main styles for Stock Tracker app */
+
+/* General styles */
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    line-height: 1.6;
+    color: #333;
+}
+
+/* Price change colors */
+.positive {
+    color: #28a745;
+}
+
+.negative {
+    color: #dc3545;
+}
+
+.neutral {
+    color: #6c757d;
+}
+
+/* Highlight animations for real-time updates */
+.highlight-up {
+    animation: highlight-green 1.5s;
+}
+
+.highlight-down {
+    animation: highlight-red 1.5s;
+}
+
+@keyframes highlight-green {
+    0% { background-color: rgba(40, 167, 69, 0.3); }
+    100% { background-color: transparent; }
+}
+
+@keyframes highlight-red {
+    0% { background-color: rgba(220, 53, 69, 0.3); }
+    100% { background-color: transparent; }
+}
+
+/* Stock list table */
+#stock-list-table th a {
+    color: #333;
+    text-decoration: none;
+}
+
+#stock-list-table th a:hover {
+    text-decoration: underline;
+}
+
+/* Market overview styles */
+.market-index-card {
+    transition: transform 0.2s;
+}
+
+.market-index-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+}
+
+.index-name {
+    font-size: 1.2rem;
+    font-weight: bold;
+}
+
+.index-price {
+    font-size: 1.5rem;
+    font-weight: bold;
+}
+
+/* Watchlist styles */
+.watchlist-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .stock-header {
+        flex-direction: column;
+    }
+    
+    .stock-price-container {
+        text-align: left;
+        margin-top: 1rem;
+    }
+    
+    .stock-details {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    
+    .chart-container {
+        height: 300px;
+    }
+}
+
+@media (max-width: 576px) {
+    .stock-details {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Dark mode styles */
+.dark-mode {
+    background-color: #222;
+    color: #f8f9fa;
+}
+
+.dark-mode .card,
+.dark-mode .navbar {
+    background-color: #333;
+    color: #f8f9fa;
+}
+
+.dark-mode .card-body {
+    background-color: #333;
+    color: #f8f9fa;
+}
+
+.dark-mode .table {
+    color: #f8f9fa;
+}
+
+.dark-mode .text-muted {
+    color: #adb5bd !important;
+}
+
+.dark-mode .form-control,
+.dark-mode .form-select {
+    background-color: #444;
+    color: #f8f9fa;
+    border-color: #555;
+}
+
+.dark-mode .nav-tabs .nav-link.active {
+    background-color: #333;
+    color: #f8f9fa;
+    border-color: #555 #555 #333;
+}
+
+.dark-mode .nav-tabs .nav-link:not(.active) {
+    color: #adb5bd;
+}
+
+.dark-mode .list-group-item {
+    background-color: #333;
+    color: #f8f9fa;
+    border-color: #555;
+}
+
+.dark-mode .footer {
+    background-color: #333 !important;
+}
+
+.dark-mode .footer .text-muted {
+    color: #adb5bd !important;
+}

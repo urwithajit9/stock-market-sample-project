@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block title %}My Watchlists{% endblock %}
+
+{% block content %}
+<div class="watchlist-header">
+    <h1>My Watchlists</h1>
+    <a href="{% url 'watchlist_create' %}" class="btn btn-primary">Create New Watchlist</a>
+</div>
+
+{% if watchlists %}
+<div class="row">
+    {% for watchlist in watchlists %}
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">{{ watchlist.name }}</h5>
+                {% if watchlist.is_default %}
+                <span class="badge bg-info">Default</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% if watchlist.stocks.count > 0 %}
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Symbol</th>
+                                <th>Price</th>
+                                <th>Change</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for stock in watchlist.stocks.all|slice:":5" %}
+                            <tr>
+                                <td><a href="{% url 'stock_detail' exchange=stock.exchange.code symbol=stock.symbol %}">{{ stock.symbol }}</a></td>
+                                <td class="stock-price" id="watchlist-price-{{ stock.id }}">
+                                    {% with latest_price=stock.prices.order_by|last %}
+                                    {{ latest_price.close|default:"N/A" }}
+                                    {% endwith %}
+                                </td>
+                                <td class="stock-change" id="watchlist-change-{{ stock.id }}">
+                                    {% with latest_price=stock.prices.order_by|last %}
+                                    <span class="{% if latest_price.change_percent > 0 %}positive{% elif latest_price.change_percent < 0 %}negative{% else %}neutral{% endif %}">
+                                        {{ latest_price.change_percent|default:"0.00" }}%
+                                    </span>
+                                    {% endwith %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if watchlist.stocks.count > 5 %}
+                <p class="text-muted">Showing 5 of {{ watchlist.stocks.count }} stocks</p>
+                {% endif %}
+                {% else %}
+                <p class="text-muted">No stocks in this watchlist yet.</p>
+                {% endif %}
+            </div>
+            <div class="card-footer">
+                <a href="{% url 'watchlist_detail' pk=watchlist.id %}" class="btn btn-sm btn-outline-primary">View All</a>
+                <a href="{% url 'watchlist_update' pk=watchlist.id %}" class="btn btn-sm btn-outline-secondary">Edit</a>
+                <a href="{% url 'watchlist_delete' pk=watchlist.id %}" class="btn btn-sm btn-outline-danger">Delete</a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-info">
+    <p>You don't have any watchlists yet. Create one to start tracking your favorite stocks!</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // WebSocket connection for real-time updates
+        const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+        
+        {% for watchlist in watchlists %}
+        // Connect to each watchlist's WebSocket
+        const socket{{ watchlist.id }} = new WebSocket(
+            wsScheme + '://' + window.location.host +
+            '/ws/watchlist/{{ watchlist.id }}/'
+        );
+        
+        socket{{ watchlist.id }}.onmessage = function(e) {
+            const data = JSON.parse(e.data);
+            if (data.type === 'stock_update') {
+                updateWatchlistStock(data);
+            }
+        };
+        
+        socket{{ watchlist.id }}.onclose = function(e) {
+            console.error('WebSocket closed unexpectedly');
+            document.getElementById('connection-status').style.display = 'block';
+        };
+        
+        socket{{ watchlist.id }}.onopen = function(e) {
+            document.getElementById('connection-status').style.display = 'none';
+        };
+        {% endfor %}
+    });
+    
+    function updateWatchlistStock(data) {
+        // Update price
+        const priceElement = document.getElementById(`watchlist-price-${data.stock_id}`);
+        if (priceElement) {
+            updateElementWithAnimation(priceElement, data.price.toFixed(2));
+        }
+        
+        // Update change
+        const changeElement = document.getElementById(`watchlist-change-${data.stock_id}`);
+        if (changeElement) {
+            const changeSpan = changeElement.querySelector('span');
+            if (changeSpan) {
+                updateElementWithAnimation(changeSpan, `${data.change_percent.toFixed(2)}%`);
+                updateChangeColor(changeSpan, data.change_percent);
+            }
+        }
+    }
+</script>
+{% endblock %}

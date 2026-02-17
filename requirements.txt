@@ -1,0 +1,22 @@
+# Core Framework & API
+Django
+djangorestframework
+
+# Asynchronous & WebSockets
+channels
+channels-redis
+daphne
+
+# Task Queue & Scheduling
+celery
+django-celery-beat
+django-celery-results
+redis
+
+# Data Fetching & Scraping
+requests
+yfinance
+beautifulsoup4
+
+# Utilities
+Pillow
